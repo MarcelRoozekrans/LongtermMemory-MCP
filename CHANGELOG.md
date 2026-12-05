@@ -5,6 +5,13 @@
 
 * **release:** include .claude-plugin files in semantic-release versioning ([bffc579](https://github.com/MarcelRoozekrans/LongtermMemory-MCP/commit/bffc579c8d256226482948ba2df270580f1828e1))
 
+## [1.6.2](https://github.com/MarcelRoozekrans/LongtermMemory-MCP/compare/longterm-memory-mcp-v1.6.1...longterm-memory-mcp-v1.6.2) (2026-12-05)
+
+
+### Performance Improvements
+
+* **plugin:** run the pinned server in one node process instead of npx ([02963a0](https://github.com/MarcelRoozekrans/LongtermMemory-MCP/commit/02963a09e044c828fd6a5f70bda92ca88a5949d5))
+
 ## [1.6.1](https://github.com/MarcelRoozekrans/LongtermMemory-MCP/compare/longterm-memory-mcp-v1.6.0...longterm-memory-mcp-v1.6.1) (2026-10-31)
 
 
