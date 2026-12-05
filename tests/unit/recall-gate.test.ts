@@ -8,6 +8,7 @@ import path from "path";
 import { gateMarkerFile, hookReply, markSession, recallCommand, shouldRecall } from "../../hooks/recall-gate.mjs";
 import { claimSession, markerFile } from "../../src/recall-session.js";
 import { resolveDbPath, recallStateDir } from "../../src/paths.js";
+import { writeFakeServer } from "../helpers/fake-server-package.js";
 
 describe("recall gate", () => {
   let dir: string;
@@ -55,9 +56,17 @@ describe("recall gate", () => {
     expect(shouldRecall(null, env)).toBe(false);
   });
 
-  it("pins the npm package to the plugin version", () => {
+  it("runs the copy the MCP launcher installed for the plugin version", () => {
     const plugin = JSON.parse(fs.readFileSync(path.join(__dirname, "../../.claude-plugin/plugin.json"), "utf8"));
-    expect(recallCommand()).toEqual(["npx", ["-y", `longterm-memory-mcp@${plugin.version}`, "recall", "--hook"]]);
+    env.CLAUDE_PLUGIN_DATA = dir;
+    const entry = writeFakeServer(path.join(dir, "server", plugin.version), "");
+    expect(recallCommand(env)).toEqual([process.execPath, [entry, "recall", "--hook"]]);
+  });
+
+  it("falls back to npx pinned to the plugin version when nothing is installed yet", () => {
+    const plugin = JSON.parse(fs.readFileSync(path.join(__dirname, "../../.claude-plugin/plugin.json"), "utf8"));
+    env.CLAUDE_PLUGIN_DATA = dir;
+    expect(recallCommand(env)).toEqual(["npx", ["-y", `longterm-memory-mcp@${plugin.version}`, "recall", "--hook"]]);
   });
 });
 

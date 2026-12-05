@@ -62,8 +62,11 @@ in-memory store (`dbPath: ":memory:"`). Keep new tests offline the same way.
   `.claude-plugin/marketplace.json` (`$.metadata.version` and `$.plugins[0].version`). A new file
   that carries the version goes into `extra-files` in `release-please-config.json`.
 - The plugin pins the server to its own version: `scripts/plugin-package.mjs` reads
-  `.claude-plugin/plugin.json` and the plugin starts `npx -y longterm-memory-mcp@<version>`, and the
-  recall hook does the same. A plugin version without a published npm package breaks the plugin.
+  `.claude-plugin/plugin.json`. `scripts/launch-server.mjs` installs `longterm-memory-mcp@<version>` once
+  into `${CLAUDE_PLUGIN_DATA}/server/<version>` and then imports its bin entry in the same process, so a
+  session runs one node process and no npx chain. This relies on `src/index.ts` starting the server when
+  it is imported. The recall hook runs that installed copy and falls back to npx. A plugin version
+  without a published npm package breaks the plugin.
 - Publishing is part of `Release Please` (`release-please.yml`): npm first, then the MCP Registry,
   which waits until npm serves the version. `publish-mcp-registry.yml` is a manual re-run only.
 - The server runs over stdio: in server mode stdout carries the MCP protocol, so never write to it. Log
