@@ -11,13 +11,13 @@
 
 import fs from "node:fs";
 import { pathToFileURL } from "node:url";
-import { ensureInstalled, prune } from "./server-install.mjs";
+import { ensureInstalled, prune, stopInstall } from "./server-install.mjs";
 
 /** Installs the pinned version when needed and returns its entry. A signal during the install stops npm and exits. */
 export async function resolveServer(env, options = {}) {
   let child;
   const stop = (signal) => {
-    child?.kill(signal);
+    stopInstall(child, signal);
     process.exit(1);
   };
   const signals = ["SIGINT", "SIGTERM", "SIGHUP"];

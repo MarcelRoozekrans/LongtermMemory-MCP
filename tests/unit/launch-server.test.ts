@@ -7,7 +7,7 @@ import path from "path";
 // @ts-expect-error no declarations
 import { pinnedPackage } from "../../scripts/plugin-package.mjs";
 // @ts-expect-error no declarations
-import { ensureInstalled, installRoot, installedEntry, pinnedVersion, prune, PRUNE_AFTER_MS } from "../../scripts/server-install.mjs";
+import { ensureInstalled, installRoot, installedEntry, pinnedVersion, prune, PRUNE_AFTER_MS, stopInstall } from "../../scripts/server-install.mjs";
 import { writeFakeServer } from "../helpers/fake-server-package.js";
 
 const root = path.join(__dirname, "../..");
@@ -76,6 +76,28 @@ describe("server install", () => {
     const entries = await Promise.all([1, 2, 3].map(() => ensureInstalled(env, { install: fakeInstall() })));
     expect(new Set(entries).size).toBe(1);
     expect(fs.readdirSync(path.join(dir, "server"))).toEqual([plugin.version]);
+  });
+
+  it("replaces a version dir that has no bin entry instead of failing every start", async () => {
+    const target = path.join(dir, "server", plugin.version);
+    fs.mkdirSync(path.join(target, "node_modules"), { recursive: true });
+    fs.writeFileSync(path.join(target, "leftover"), "");
+    const entry = await ensureInstalled(env, { install: fakeInstall() });
+    expect(entry).toBe(installedEntry(env));
+    expect(fs.existsSync(path.join(target, "leftover"))).toBe(false);
+    expect(fs.readdirSync(path.join(dir, "server"))).toEqual([plugin.version]);
+  });
+
+  it("stops the whole npm tree on Windows and signals npm elsewhere", () => {
+    const calls: unknown[] = [];
+    const child = { pid: 42, kill: (signal: string) => calls.push(["kill", signal]) };
+    stopInstall(child, "SIGTERM", "win32", (...args: unknown[]) => calls.push(["taskkill", ...args.slice(0, 2)]));
+    stopInstall(child, "SIGTERM", "linux");
+    stopInstall(undefined, "SIGTERM", "linux");
+    expect(calls).toEqual([
+      ["taskkill", "taskkill", ["/pid", "42", "/T", "/F"]],
+      ["kill", "SIGTERM"],
+    ]);
   });
 
   it("leaves nothing behind when npm fails", async () => {

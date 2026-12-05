@@ -9,7 +9,7 @@
  * Plain Node, no dependencies.
  */
 
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -66,6 +66,13 @@ export function npmInstall(dir, spec, onExit) {
   return child;
 }
 
+/** Stops an install. On Windows npm runs under cmd.exe, and killing the shell would leave npm running, so the whole tree goes. */
+export function stopInstall(child, signal, platform = process.platform, taskkill = spawnSync) {
+  if (!child?.pid) return;
+  if (platform === "win32") taskkill("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" });
+  else child.kill(signal);
+}
+
 function renameWithRetry(from, to) {
   // Windows can briefly refuse a rename while a scanner holds a freshly written file.
   for (let attempt = 1; ; attempt++) {
@@ -105,7 +112,21 @@ export async function ensureInstalled(env, { install = npmInstall, onChild = () 
       renameWithRetry(tmp, target);
     } catch (error) {
       // Another session finished first: use its copy.
-      if (!serverEntry(target)) throw error;
+      if (serverEntry(target)) return serverEntry(target);
+      // A target without a bin entry, left by a broken copy, would make every start fail: move it aside and retry.
+      if (!fs.existsSync(target)) throw error;
+      const broken = `${tmp}-broken`;
+      try {
+        fs.renameSync(target, broken);
+        fs.rmSync(broken, { recursive: true, force: true });
+      } catch {
+        // Another session is repairing it at the same moment.
+      }
+      try {
+        renameWithRetry(tmp, target);
+      } catch (retryError) {
+        if (!serverEntry(target)) throw retryError;
+      }
     }
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
