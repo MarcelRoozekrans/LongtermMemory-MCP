@@ -3,10 +3,10 @@
  * UserPromptSubmit hook for the longterm-memory plugin.
  *
  * Runs on every prompt, so it stays cheap: plain Node, no dependencies. It starts the recall CLI
- * (`npx longterm-memory-mcp@<plugin version> recall --hook`) only on the first prompt of a session;
+ * (`longterm-memory-mcp@<plugin version> recall --hook`) only on the first prompt of a session;
  * the CLI claims the session, and later prompts stop here once the claim's marker file exists.
  * The gate also writes the marker after the CLI exits, so a version without `recall`, or a failed
- * download, still costs one npx run per session and not one per prompt.
+ * download, still costs one CLI run per session and not one per prompt.
  * The path rules below repeat src/paths.ts and src/recall-session.ts; tests/unit/recall-gate.test.ts keeps them equal.
  */
 
@@ -16,6 +16,7 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { pinnedPackage } from "../scripts/plugin-package.mjs";
+import { installedEntry } from "../scripts/server-install.mjs";
 
 const CHILD_TIMEOUT_MS = 50_000;
 
@@ -37,9 +38,13 @@ export function markSession(env, sessionId) {
   fs.writeFileSync(marker, "", { flag: "a" });
 }
 
-/** The CLI pinned to this plugin's version, so a cached older npx copy is never used. */
-export function recallCommand() {
-  return ["npx", ["-y", pinnedPackage(), "recall", "--hook"]];
+/**
+ * The CLI pinned to this plugin's version, so a cached older npx copy is never used.
+ * It runs from the copy the MCP launcher installed; npx is the fallback for a first prompt that beats that install.
+ */
+export function recallCommand(env = process.env) {
+  const entry = installedEntry(env);
+  return entry ? [process.execPath, [entry, "recall", "--hook"]] : ["npx", ["-y", pinnedPackage(), "recall", "--hook"]];
 }
 
 /** Passes on the CLI's answer only when it is a hook reply, so an older version that lacks `recall` injects nothing. */
@@ -66,7 +71,8 @@ async function main() {
   if (!shouldRecall(input, process.env)) return;
 
   const [command, args] = recallCommand();
-  const child = spawn(command, args, { stdio: ["pipe", "pipe", "inherit"], shell: process.platform === "win32" });
+  // On Windows `npx` is a .cmd shim that only runs through a shell; node itself needs none.
+  const child = spawn(command, args, { stdio: ["pipe", "pipe", "inherit"], shell: process.platform === "win32" && command === "npx" });
   const timer = setTimeout(() => child.kill(), CHILD_TIMEOUT_MS);
   let stdout = "";
   child.stdout.setEncoding("utf8").on("data", (data) => (stdout += data));
